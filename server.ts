@@ -4,7 +4,6 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
-import { createServer as createViteServer } from 'vite';
 
 dotenv.config();
 
@@ -14,8 +13,13 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProd = process.env.NODE_ENV === 'production';
 
+// Resolve workspace root reliably in both dev (tsx server.ts) and prod (node dist-server/server.js)
+const rootDir = fs.existsSync(path.join(__dirname, 'src', 'data', 'zipptoData.json'))
+  ? __dirname
+  : path.resolve(__dirname, '..');
+
 // Load compact analytical context once at startup so /api/ask answers with exact verified figures
-const dataPath = path.join(__dirname, 'src', 'data', 'zipptoData.json');
+const dataPath = path.join(rootDir, 'src', 'data', 'zipptoData.json');
 const rawDataset = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
 
 const GROUNDED_CONTEXT = JSON.stringify({
@@ -135,13 +139,14 @@ ${historyText ? `CONVERSATION SO FAR:\n${historyText}\n\n` : ''}USER QUESTION: $
   });
 
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.join(__dirname, 'dist');
+    const distDir = path.join(rootDir, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
